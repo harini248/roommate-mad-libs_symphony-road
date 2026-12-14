@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Roommate Mad Libs</title>
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
+<style>
+  :root{
+    --bg:#e9e9ea; --ink:#17161a; --dim:#6f6d75;
+    --sans:"Helvetica Neue",Helvetica,Arial,sans-serif;
+    --c0:#ffd54a; --c1:#ff5da2; --c2:#7ed957; --c3:#58b6ff; --c4:#ff8a3d;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{ background:var(--bg); color:var(--ink); font-family:var(--sans); height:100dvh; overflow:hidden;
+    -webkit-text-size-adjust:100%; -webkit-user-select:none; user-select:none; }
+
+  #world{ position:fixed; inset:0; z-index:0; }
+
+  .ui{ position:fixed; inset:0; z-index:1; pointer-events:none; display:flex; flex-direction:column; padding:24px 24px 0; }
+  .eyebrow{ font-size:11px; font-weight:800; letter-spacing:.28em; text-transform:uppercase; color:var(--ink); text-align:center; }
+  .title{ font-size:30px; font-weight:800; letter-spacing:.01em; text-align:center; margin-top:5px; }
+  .hint{ font-size:12px; color:var(--dim); text-align:center; margin-top:9px; transition:opacity .5s ease; }
+
+  .story{ margin:20px auto 0; max-width:560px; width:100%; font-size:22px; line-height:2.05; font-weight:500; text-align:left; }
+  .blank{ display:inline; border:none; cursor:pointer; font:inherit; font-weight:800; color:#0c0b0f;
+    padding:1px 9px; border-radius:7px; margin:0 1px; pointer-events:auto; }
+  .blank:active{ transform:scale(.95); }
+  .b0{ background:var(--c0);} .b1{ background:var(--c1);} .b2{ background:var(--c2);} .b3{ background:var(--c3);} .b4{ background:var(--c4);}
+
+  .bar{ position:fixed; left:0; right:0; bottom:calc(16px + env(safe-area-inset-bottom)); z-index:2; display:flex; gap:12px; justify-content:center; pointer-events:none; }
+  .btn{ pointer-events:auto; border:1.5px solid rgba(0,0,0,.22); background:rgba(255,255,255,.72); color:var(--ink); border-radius:999px;
+    padding:11px 22px; font-family:var(--sans); font-size:12.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; backdrop-filter:blur(4px); }
+  .btn.solid{ background:var(--c0); border-color:transparent; color:#0c0b0f; }
+  .btn:active{ transform:scale(.96); }
+</style>
+</head>
+<body>
+  <canvas id="world"></canvas>
+
+  <div class="ui">
+    <div class="eyebrow">The Apartment</div>
+    <div class="title">Roommate Mad Libs</div>
+    <div class="hint" id="hint">tap a colored word to change it &mdash; its picture drops below</div>
+
+    <div class="story" id="story">
+      My roommate keeps a <button class="blank b0" data-b="0"></button> in the bathtub.
+      There's a <button class="blank b1" data-b="1"></button> where the couch used to be.
+      Every night, we split one <button class="blank b2" data-b="2"></button> three ways.
+      The <button class="blank b3" data-b="3"></button> on the ceiling has a name now &mdash; we call it <button class="blank b4" data-b="4"></button>.
+      We've never been happier.
+    </div>
+  </div>
+
+  <div class="bar">
+    <button class="btn" id="shuffle">Shuffle</button>
+    <button class="btn solid" id="drop">Drop all</button>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var EXT = "png"; // assets live in an assets/ folder next to index.html
+  var BLANKS = [
+    { type:"pic", opts:[["cat","cat"],["computer","computer"],["dragon","dragon"],["kevin hart","kevin_hart"],["disco ball","disco_ball"]] },
+    { type:"pic", opts:[["stool","stool"],["throne","throne"],["trampoline","trampoline"],["pile of laundry","laundry"],["ball pit","ball_pit"]] },
+    { type:"pic", opts:[["face mask","face_mask"],["sock","sock"],["bowl of ramen","remane"],["birthday cake","cake"],["one fry","fry"]] },
+    { type:"pic", opts:[["spider","spider"],["piece of gum","gum"],["old birthday balloon","balloon"],["lantern","lantern"],["radiohead poster","poster"]] },
+    { type:"name", opts:[["Gary"],["John Cena"],["Derek"],["Lulu"],["Carl"]] }
+  ];
+  var COLORS = ["#ffd54a","#ff5da2","#7ed957","#58b6ff","#ff8a3d"];
+  var idx = [];
+  function word(b){ return BLANKS[b].opts[idx[b]][0]; }
+  function slug(b){ return BLANKS[b].opts[idx[b]][1]; }
+  function setBlank(b){ document.querySelector('.blank[data-b="'+b+'"]').textContent = word(b); }
+
+  // init words
+  BLANKS.forEach(function(blk,b){ idx[b] = Math.floor(Math.random()*blk.opts.length); setBlank(b); });
+
+  // ---------- physics ----------
+  var hasPhysics = typeof Matter !== "undefined";
+  var bodies = [null,null,null,null];
+  var engine, render, runner, world, W, H, ratio, floor, wallL, wallR;
+
+  function buildBounds(){
+    [floor,wallL,wallR].forEach(function(bd){ if(bd) Matter.World.remove(world, bd); });
+    floor = Matter.Bodies.rectangle(W/2, H+50, W+400, 120, { isStatic:true, render:{visible:false} });
+    wallL = Matter.Bodies.rectangle(-40, H/2, 80, H*3, { isStatic:true, render:{visible:false} });
+    wallR = Matter.Bodies.rectangle(W+40, H/2, 80, H*3, { isStatic:true, render:{visible:false} });
+    Matter.World.add(world, [floor, wallL, wallR]);
+  }
+  function resize(){
+    W = window.innerWidth; H = window.innerHeight; ratio = window.devicePixelRatio || 1;
+    render.bounds.max.x = W; render.bounds.max.y = H;
+    render.options.width = W; render.options.height = H;
+    render.canvas.width = W * ratio; render.canvas.height = H * ratio;
+    render.canvas.style.width = W + "px"; render.canvas.style.height = H + "px";
+    render.context.setTransform(ratio,0,0,ratio,0,0);
+    buildBounds();
+  }
+
+  function spawn(b){
+    if(!hasPhysics) return;
+    if(bodies[b]){ Matter.World.remove(world, bodies[b]); bodies[b] = null; }
+    var size = Math.min(112, W*0.26);
+    var x = 70 + Math.random()*(W-140);
+    var body = Matter.Bodies.rectangle(x, -70, size, size, {
+      restitution:0.35, friction:0.6, frictionAir:0.012, chamfer:{radius:16},
+      angle:(Math.random()-0.5)*0.5,
+      render:{ fillStyle:COLORS[b] }
+    });
+    body._word = word(b); body._size = size; body._loaded = false;
+    Matter.Body.setAngularVelocity(body, (Math.random()-0.5)*0.2);
+    Matter.World.add(world, body);
+    bodies[b] = body;
+    var img = new Image();
+    img.onload = function(){
+      var s = size / Math.max(img.width, img.height);
+      body.render.sprite = { texture: img.src, xScale:s, yScale:s };
+      body._loaded = true;
+    };
+    img.src = "assets/" + slug(b) + "." + EXT;
+  }
+
+  function startPhysics(){
+    engine = Matter.Engine.create();
+    world = engine.world; engine.world.gravity.y = 1.1;
+    render = Matter.Render.create({ canvas:document.getElementById("world"), engine:engine,
+      options:{ background:"transparent", wireframes:false } });
+    resize();
+    // draw word labels on un-loaded (image-less) blocks
+    Matter.Events.on(render, "afterRender", function(){
+      var ctx = render.context;
+      bodies.forEach(function(body){
+        if(!body || body._loaded) return;
+        ctx.save();
+        ctx.translate(body.position.x, body.position.y); ctx.rotate(body.angle);
+        ctx.fillStyle = "#0c0b0f"; ctx.textAlign="center"; ctx.textBaseline="middle";
+        ctx.font = "800 15px Helvetica, Arial, sans-serif";
+        var parts = body._word.split(" "), lines=[], line="";
+        parts.forEach(function(w){ var t=line?line+" "+w:w; if(ctx.measureText(t).width>body._size-18 && line){ lines.push(line); line=w; } else line=t; });
+        if(line) lines.push(line);
+        var lh=17, y0=-(lines.length-1)*lh/2;
+        lines.forEach(function(l,i){ ctx.fillText(l,0,y0+i*lh); });
+        ctx.restore();
+      });
+    });
+    // draggable pile, Google-Gravity style
+    var mouse = Matter.Mouse.create(render.canvas);
+    mouse.pixelRatio = ratio;
+    var mc = Matter.MouseConstraint.create(engine, { mouse:mouse, constraint:{ stiffness:0.2, render:{visible:false} } });
+    Matter.World.add(world, mc);
+    Matter.Runner.run(Matter.Runner.create(), engine);
+    Matter.Render.run(render);
+    window.addEventListener("resize", function(){ resize(); mouse.pixelRatio = ratio; });
+    // initial drop, staggered
+    BLANKS.forEach(function(blk,b){ if(blk.type==="pic") setTimeout(function(){ spawn(b); }, 250 + b*240); });
+  }
+
+  // ---------- interaction ----------
+  function cycle(b){
+    idx[b] = (idx[b]+1) % BLANKS[b].opts.length;
+    setBlank(b);
+    if(BLANKS[b].type === "pic") spawn(b);
+    var h = document.getElementById("hint"); if(h) h.style.opacity = "0";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".blank"), function(el){
+    var b = +el.dataset.b;
+    el.addEventListener("pointerdown", function(e){ e.preventDefault(); cycle(b); });
+  });
+  document.getElementById("shuffle").onclick = function(){
+    BLANKS.forEach(function(blk,b){ idx[b]=Math.floor(Math.random()*blk.opts.length); setBlank(b); if(blk.type==="pic") spawn(b); });
+  };
+  document.getElementById("drop").onclick = function(){
+    BLANKS.forEach(function(blk,b){ if(blk.type==="pic") spawn(b); });
+  };
+
+  if(hasPhysics){ startPhysics(); }
+  else { document.getElementById("hint").textContent = "tap a colored word to change it"; }
+})();
+</script>
+</body>
+</html>
