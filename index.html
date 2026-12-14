@@ -34,6 +34,7 @@
     padding:11px 22px; font-family:var(--sans); font-size:12.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; backdrop-filter:blur(4px); }
   .btn.solid{ background:var(--c0); border-color:transparent; color:#0c0b0f; }
   .btn:active{ transform:scale(.96); }
+  @media (max-width:480px){ .story{ font-size:20px; line-height:1.9; } .title{ font-size:26px; } .ui{ padding:18px 18px 0; } }
 </style>
 </head>
 <body>
@@ -85,7 +86,7 @@
 
   function buildBounds(){
     [floor,wallL,wallR].forEach(function(bd){ if(bd) Matter.World.remove(world, bd); });
-    floor = Matter.Bodies.rectangle(W/2, H+50, W+400, 120, { isStatic:true, render:{visible:false} });
+    floor = Matter.Bodies.rectangle(W/2, H-20, W+400, 120, { isStatic:true, render:{visible:false} });
     wallL = Matter.Bodies.rectangle(-40, H/2, 80, H*3, { isStatic:true, render:{visible:false} });
     wallR = Matter.Bodies.rectangle(W+40, H/2, 80, H*3, { isStatic:true, render:{visible:false} });
     Matter.World.add(world, [floor, wallL, wallR]);
@@ -103,7 +104,7 @@
   function spawn(b){
     if(!hasPhysics) return;
     if(bodies[b]){ Matter.World.remove(world, bodies[b]); bodies[b] = null; }
-    var size = Math.min(112, W*0.26);
+    var size = Math.min(120, W*0.30);
     var x = 70 + Math.random()*(W-140);
     var body = Matter.Bodies.rectangle(x, -70, size, size, {
       restitution:0.35, friction:0.6, frictionAir:0.012, chamfer:{radius:16},
@@ -117,7 +118,9 @@
     var img = new Image();
     img.onload = function(){
       var s = size / Math.max(img.width, img.height);
-      body.render.sprite = { texture: img.src, xScale:s, yScale:s };
+      body.render.sprite.texture = img.src; body.render.sprite.xScale = s; body.render.sprite.yScale = s;
+      if(body.render.sprite.xOffset == null) body.render.sprite.xOffset = 0.5;
+      if(body.render.sprite.yOffset == null) body.render.sprite.yOffset = 0.5;
       body._loaded = true;
     };
     img.src = "assets/" + slug(b) + "." + EXT;
